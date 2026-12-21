@@ -1,6 +1,5 @@
 package dev.stamp.evenframe;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,10 +43,13 @@ class FrameStatsTest {
 		assertTrue(r.beginFrame(1_000_000));
 		r.markTicked();
 		r.mark(Phase.TICK, 2_000_000);
-		r.mark(Phase.RENDER, 5_000_000);
+		r.mark(Phase.WORLD_RENDER, 5_000_000);
 		assertTrue(r.beginFrame(6_000_000));
 		assertFalse(r.beginFrame(1_001_000_000));
 		assertEquals(2, r.stats(300).frames());
-		assertArrayEquals(new double[] {0, 1, 0, 3, 0, 0, 1}, r.phaseAverages(true), 1e-9);
+		double[] ms = r.phaseAverages(true);
+		assertEquals(1, ms[Phase.TICK.ordinal()], 1e-9);
+		assertEquals(3, ms[Phase.WORLD_RENDER.ordinal()], 1e-9);
+		assertEquals(1, ms[Phase.OTHER.ordinal()], 1e-9);
 	}
 }

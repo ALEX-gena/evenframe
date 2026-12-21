@@ -104,6 +104,8 @@ public class EvenFrame implements ClientModInitializer {
 		say("plain frame ms: " + phases(done.phaseAverages(false)));
 		say("tick frame ms: " + phases(done.phaseAverages(true)));
 
+		say("threads: " + done.threads());
+
 		String header = String.format(Locale.ROOT, "%dx%d vsync=%s vanillaLimit=%d cap=%d renderDistance=%d entities=%d",
 				mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.options.enableVsync().get(), vanillaLimit, cap,
 				mc.options.renderDistance().get(), mc.level.getEntityCount());
@@ -121,7 +123,9 @@ public class EvenFrame implements ClientModInitializer {
 	private static String phases(double[] ms) {
 		StringBuilder sb = new StringBuilder();
 		for (FrameRecorder.Phase p : FrameRecorder.Phase.values()) {
-			sb.append(String.format(Locale.ROOT, "%s %.2f  ", p.name().toLowerCase(Locale.ROOT), ms[p.ordinal()]));
+			if (ms[p.ordinal()] >= 0.05) {
+				sb.append(String.format(Locale.ROOT, "%s %.2f  ", p.name().toLowerCase(Locale.ROOT), ms[p.ordinal()]));
+			}
 		}
 		return sb.toString().trim();
 	}

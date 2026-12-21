@@ -4,9 +4,13 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 public final class FrameRecorder {
-	public enum Phase { PACKETS, TICK, EXTRACT, RENDER, PRESENT, LIMIT, OTHER }
+	public enum Phase {
+		PACKETS, TICK, ENTITIES, LEVEL, AMBIENT, PARTICLES,
+		WORLD_EXTRACT, HUD_EXTRACT, WORLD_RENDER, HUD_RENDER, PRESENT, LIMIT, OTHER
+	}
 
 	private static final Phase[] PHASES = Phase.values();
 	private static final int MAX_FPS = 2000;
@@ -18,6 +22,7 @@ public final class FrameRecorder {
 	private final long endNs;
 	private int count;
 	private long frameStart;
+	private Map<String, Long> threadsBefore;
 	private long lastMark;
 
 	FrameRecorder(long startNs, int seconds) {
@@ -38,6 +43,8 @@ public final class FrameRecorder {
 			mark(Phase.OTHER, now);
 			frameNs[count] = (int) Math.min(now - frameStart, Integer.MAX_VALUE);
 			count++;
+		} else {
+			threadsBefore = ThreadCpu.sample();
 		}
 		frameStart = now;
 		lastMark = now;
@@ -64,6 +71,10 @@ public final class FrameRecorder {
 
 	FrameStats stats(int targetFps) {
 		return FrameStats.of(frameNs, count, targetFps);
+	}
+
+	String threads() {
+		return ThreadCpu.diff(threadsBefore, ThreadCpu.sample(), (lastMark - startNs) / 1e9);
 	}
 
 	/** Average ms per phase, over frames that ran a client tick or over those that did not. */

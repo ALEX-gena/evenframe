@@ -32,6 +32,36 @@ abstract class MinecraftMixin {
 		EvenFrame.markTicked();
 	}
 
+	@Inject(method = "tick", at = {
+			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V"),
+			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tick(Ljava/util/function/BooleanSupplier;)V"),
+			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;animateTick(III)V"),
+			@At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;tick()V")
+	})
+	private void evenframe$beforeTickPart(CallbackInfo ci) {
+		EvenFrame.mark(Phase.TICK);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V", shift = At.Shift.AFTER))
+	private void evenframe$afterEntities(CallbackInfo ci) {
+		EvenFrame.mark(Phase.ENTITIES);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tick(Ljava/util/function/BooleanSupplier;)V", shift = At.Shift.AFTER))
+	private void evenframe$afterLevel(CallbackInfo ci) {
+		EvenFrame.mark(Phase.LEVEL);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;animateTick(III)V", shift = At.Shift.AFTER))
+	private void evenframe$afterAmbient(CallbackInfo ci) {
+		EvenFrame.mark(Phase.AMBIENT);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;tick()V", shift = At.Shift.AFTER))
+	private void evenframe$afterParticles(CallbackInfo ci) {
+		EvenFrame.mark(Phase.PARTICLES);
+	}
+
 	@Inject(method = "renderFrame", at = @At("HEAD"))
 	private void evenframe$beforeRenderFrame(CallbackInfo ci) {
 		EvenFrame.mark(Phase.TICK);
@@ -39,12 +69,12 @@ abstract class MinecraftMixin {
 
 	@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V"))
 	private void evenframe$beforeRender(CallbackInfo ci) {
-		EvenFrame.mark(Phase.EXTRACT);
+		EvenFrame.mark(Phase.HUD_EXTRACT);
 	}
 
 	@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuSurface;present()V"))
 	private void evenframe$beforePresent(CallbackInfo ci) {
-		EvenFrame.mark(Phase.RENDER);
+		EvenFrame.mark(Phase.HUD_RENDER);
 	}
 
 	@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;endFrame()V"))
