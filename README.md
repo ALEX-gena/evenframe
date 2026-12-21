@@ -21,4 +21,4 @@ Set Max Framerate to Unlimited and turn VSync off.
 
 A benchmark prints average fps, 1% and 0.1% lows and the share of frames that kept up with the cap, then the time spent per phase for frames with and without a client tick, and on Linux the busiest threads. Every frame is also written to `evenframe/<time>.csv` in the game folder.
 
-The tick is split into `entities`, `level`, `ambient` (random block effects), `particles` and `tick` for the rest. `present` is mostly waiting for the GPU, `limit` is the frame cap, and `other` is input events and whatever else is left.
+`textures` to `tick_end` make up the client tick. `tick_start` and `tick_end` also contain what other mods hook in there. `present` is mostly waiting for the GPU, `limit` is the frame cap, and `other` is input events and whatever else is left.

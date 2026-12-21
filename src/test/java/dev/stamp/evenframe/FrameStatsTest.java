@@ -39,16 +39,16 @@ class FrameStatsTest {
 	void recorderSplitsFramesIntoPhases() {
 		FrameRecorder r = new FrameRecorder(1_000_000, 1);
 		assertTrue(r.beginFrame(500_000));
-		r.mark(Phase.TICK, 600_000);
+		r.mark(Phase.ENTITIES, 600_000);
 		assertTrue(r.beginFrame(1_000_000));
 		r.markTicked();
-		r.mark(Phase.TICK, 2_000_000);
+		r.mark(Phase.ENTITIES, 2_000_000);
 		r.mark(Phase.WORLD_RENDER, 5_000_000);
 		assertTrue(r.beginFrame(6_000_000));
 		assertFalse(r.beginFrame(1_001_000_000));
 		assertEquals(2, r.stats(300).frames());
 		double[] ms = r.phaseAverages(true);
-		assertEquals(1, ms[Phase.TICK.ordinal()], 1e-9);
+		assertEquals(1, ms[Phase.ENTITIES.ordinal()], 1e-9);
 		assertEquals(3, ms[Phase.WORLD_RENDER.ordinal()], 1e-9);
 		assertEquals(1, ms[Phase.OTHER.ordinal()], 1e-9);
 	}

@@ -32,14 +32,24 @@ abstract class MinecraftMixin {
 		EvenFrame.markTicked();
 	}
 
-	@Inject(method = "tick", at = {
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V"),
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tick(Ljava/util/function/BooleanSupplier;)V"),
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;animateTick(III)V"),
-			@At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;tick()V")
-	})
-	private void evenframe$beforeTickPart(CallbackInfo ci) {
-		EvenFrame.mark(Phase.TICK);
+	@Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;tick()V", shift = At.Shift.AFTER))
+	private void evenframe$afterTextures(CallbackInfo ci) {
+		EvenFrame.mark(Phase.TEXTURES);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;tick()V"))
+	private void evenframe$beforeGui(CallbackInfo ci) {
+		EvenFrame.mark(Phase.TICK_START);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;tick()V", shift = At.Shift.AFTER))
+	private void evenframe$afterGui(CallbackInfo ci) {
+		EvenFrame.mark(Phase.GUI);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V"))
+	private void evenframe$beforeEntities(CallbackInfo ci) {
+		EvenFrame.mark(Phase.INPUT);
 	}
 
 	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V", shift = At.Shift.AFTER))
@@ -47,8 +57,18 @@ abstract class MinecraftMixin {
 		EvenFrame.mark(Phase.ENTITIES);
 	}
 
-	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tick(Ljava/util/function/BooleanSupplier;)V", shift = At.Shift.AFTER))
-	private void evenframe$afterLevel(CallbackInfo ci) {
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/MusicManager;tick()V"))
+	private void evenframe$beforeSound(CallbackInfo ci) {
+		EvenFrame.mark(Phase.BLOCK_ENTITIES);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tick(Ljava/util/function/BooleanSupplier;)V"))
+	private void evenframe$beforeLevel(CallbackInfo ci) {
+		EvenFrame.mark(Phase.SOUND);
+	}
+
+	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;animateTick(III)V"))
+	private void evenframe$beforeAmbient(CallbackInfo ci) {
 		EvenFrame.mark(Phase.LEVEL);
 	}
 
@@ -64,7 +84,7 @@ abstract class MinecraftMixin {
 
 	@Inject(method = "renderFrame", at = @At("HEAD"))
 	private void evenframe$beforeRenderFrame(CallbackInfo ci) {
-		EvenFrame.mark(Phase.TICK);
+		EvenFrame.mark(Phase.TICK_END);
 	}
 
 	@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;render(Lnet/minecraft/client/DeltaTracker;Z)V"))
