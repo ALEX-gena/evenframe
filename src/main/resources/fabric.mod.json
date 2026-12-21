@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "evenframe",
+	"version": "${version}",
+	"name": "Evenframe",
+	"description": "300 fps cap and a frame time benchmark that shows where slow frames come from.",
+	"authors": ["stamp"],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.stamp.evenframe.EvenFrame"]
+	},
+	"mixins": ["evenframe.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
