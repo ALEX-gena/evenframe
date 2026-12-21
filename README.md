@@ -1,0 +1,24 @@
+# Evenframe
+
+Client-side Fabric mod for Minecraft 26.2. Caps the frame rate at 300, which the vanilla slider can't do, and records where the time goes in slow frames.
+
+Meant to run next to Sodium and the other usual performance mods. It does not touch packets, movement or combat.
+
+## Build
+
+Needs JDK 25.
+
+    ./gradlew build
+
+The jar ends up in `build/libs`. Put it in the `mods` folder together with Fabric API.
+
+## Usage
+
+Set Max Framerate to Unlimited and turn VSync off.
+
+    /evenframe bench [seconds]    record 60 s by default
+    /evenframe cap <fps>          change the cap until restart, 0 turns it off
+
+A benchmark prints average fps, 1% and 0.1% lows and the share of frames that kept up with the cap, then the time spent per phase for frames with and without a client tick. Every frame is also written to `evenframe/<time>.csv` in the game folder.
+
+`present` is mostly waiting for the GPU, `limit` is the frame cap, and `other` is input events and whatever else is left.
