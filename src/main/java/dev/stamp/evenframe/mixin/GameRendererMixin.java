@@ -17,6 +17,6 @@ abstract class GameRendererMixin {
 
 	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"))
 	private void evenframe$beforeHudRender(CallbackInfo ci) {
-		EvenFrame.mark(Phase.WORLD_RENDER);
+		EvenFrame.mark(Phase.HAND);
 	}
 }
