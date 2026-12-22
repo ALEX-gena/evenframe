@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.Locale;
+import java.util.Queue;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.api.ClientModInitializer;
@@ -26,10 +28,18 @@ public class EvenFrame implements ClientModInitializer {
 	// Lets the chat screen close before recording starts.
 	private static final long START_DELAY_NS = 2_000_000_000L;
 
+	// Alternating short runs, so slow drift in temperature or scene hits both caps alike.
+	private static final int COMPARE_ROUNDS = 3;
+	private static final int COMPARE_SECONDS = 20;
+	private static final long COMPARE_SETTLE_NS = 5_000_000_000L;
+
 	private static final int DEFAULT_CAP = 300;
 
 	private static int cap = DEFAULT_CAP;
 	private static FrameRecorder recorder;
+	private static final Queue<Integer> compareCaps = new ArrayDeque<>();
+	private static boolean comparing;
+	private static int capBeforeCompare;
 
 	@Override
 	public void onInitializeClient() {
@@ -38,18 +48,56 @@ public class EvenFrame implements ClientModInitializer {
 						.executes(c -> startBench(60))
 						.then(argument("seconds", IntegerArgumentType.integer(5, 300))
 								.executes(c -> startBench(IntegerArgumentType.getInteger(c, "seconds")))))
+				.then(literal("compare")
+						.then(argument("fps", IntegerArgumentType.integer(0, 1000))
+								.executes(c -> startCompare(IntegerArgumentType.getInteger(c, "fps")))))
 				.then(literal("cap")
 						.then(argument("fps", IntegerArgumentType.integer(0, 1000))
 								.executes(c -> setCap(IntegerArgumentType.getInteger(c, "fps")))))));
 	}
 
 	private static int startBench(int seconds) {
+		stopCompare();
 		recorder = new FrameRecorder(System.nanoTime() + START_DELAY_NS, seconds);
 		say("recording " + seconds + " s, starts in 2 s");
 		return 1;
 	}
 
+	private static int startCompare(int fps) {
+		stopCompare();
+		capBeforeCompare = cap;
+		comparing = true;
+		for (int i = 0; i < COMPARE_ROUNDS; i++) {
+			compareCaps.add(cap);
+			compareCaps.add(fps);
+		}
+		say("comparing cap " + cap + " and " + fps + ", takes 150 s, stay in place");
+		nextCompareRun();
+		return 1;
+	}
+
+	private static void nextCompareRun() {
+		Integer next = compareCaps.poll();
+		if (next == null) {
+			stopCompare();
+			say("comparison done, cap is back to " + cap);
+			return;
+		}
+		cap = next;
+		recorder = new FrameRecorder(System.nanoTime() + COMPARE_SETTLE_NS, COMPARE_SECONDS);
+	}
+
+	private static void stopCompare() {
+		if (comparing) {
+			comparing = false;
+			compareCaps.clear();
+			recorder = null;
+			cap = capBeforeCompare;
+		}
+	}
+
 	private static int setCap(int fps) {
+		stopCompare();
 		cap = fps;
 		say(fps == 0 ? "cap off" : "cap " + fps + " fps (needs Max Framerate: Unlimited)");
 		return 1;
@@ -62,10 +110,14 @@ public class EvenFrame implements ClientModInitializer {
 		if (Minecraft.getInstance().level == null) {
 			LOGGER.warn("Left the world, benchmark cancelled");
 			recorder = null;
+			stopCompare();
 		} else if (!recorder.beginFrame(System.nanoTime())) {
 			FrameRecorder done = recorder;
 			recorder = null;
 			report(done);
+			if (comparing) {
+				nextCompareRun();
+			}
 		} else {
 			// Standing still for a minute would trip the vanilla AFK limit and ruin the numbers.
 			Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
@@ -96,15 +148,16 @@ public class EvenFrame implements ClientModInitializer {
 		int vanillaLimit = mc.options.framerateLimit().get();
 		int target = vanillaLimit < VANILLA_UNLIMITED ? vanillaLimit : cap > 0 ? cap : DEFAULT_CAP;
 		FrameStats s = done.stats(target);
-		say(String.format(Locale.ROOT, "%.0f fps, 1%% low %.0f, 0.1%% low %.0f, on time for %d %.1f%%, worst %.1f ms",
-				s.avgFps(), s.low1Fps(), s.low01Fps(), target, s.onTimePercent(), s.maxMs()));
+		say(String.format(Locale.ROOT, "cap %d: %.0f fps, 1%% low %.0f, 0.1%% low %.0f, on time for %d %.1f%%, worst %.1f ms",
+				cap, s.avgFps(), s.low1Fps(), s.low01Fps(), target, s.onTimePercent(), s.maxMs()));
 		if (done.isFull()) {
 			say("buffer full, stopped early");
 		}
-		say("plain frame ms: " + phases(done.phaseAverages(false)));
-		say("tick frame ms: " + phases(done.phaseAverages(true)));
-
-		say("threads: " + done.threads());
+		if (!comparing) {
+			say("plain frame ms: " + phases(done.phaseAverages(false)));
+			say("tick frame ms: " + phases(done.phaseAverages(true)));
+			say("threads: " + done.threads());
+		}
 
 		String header = String.format(Locale.ROOT, "%dx%d vsync=%s vanillaLimit=%d cap=%d renderDistance=%d entities=%d",
 				mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.options.enableVsync().get(), vanillaLimit, cap,
