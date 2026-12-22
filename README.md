@@ -2,6 +2,8 @@
 
 Client-side Fabric mod for Minecraft 26.2. Caps the frame rate at 300, which the vanilla slider can't do, and records where the time goes in slow frames.
 
+It also fixes a slowdown with Sodium Extra: with animations turned off there, vanilla keeps redrawing every animated texture on every tick, because the flag that says "needs redraw" is only cleared by the update that was turned off.
+
 Meant to run next to Sodium and the other usual performance mods. It does not touch packets, movement or combat.
 
 ## Build

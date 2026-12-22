@@ -2,7 +2,7 @@
 	"required": true,
 	"package": "dev.stamp.evenframe.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": ["GameRendererMixin", "MinecraftMixin"],
+	"client": ["AnimationStateMixin", "GameRendererMixin", "MinecraftMixin", "TextureAtlasMixin"],
 	"injectors": {
 		"defaultRequire": 1
 	}
