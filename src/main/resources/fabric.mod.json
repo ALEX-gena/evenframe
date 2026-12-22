@@ -3,7 +3,7 @@
 	"id": "evenframe",
 	"version": "${version}",
 	"name": "Evenframe",
-	"description": "300 fps cap, a fix for frozen texture animations being redrawn every tick, and a frame time benchmark.",
+	"description": "Steady fps cap, a fix for frozen texture animations being redrawn every tick, and a frame time benchmark.",
 	"authors": ["stamp"],
 	"license": "MIT",
 	"environment": "client",

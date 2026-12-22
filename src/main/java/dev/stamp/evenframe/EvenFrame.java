@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Queue;
 
@@ -22,24 +24,26 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class EvenFrame implements ClientModInitializer {
-	private static final Logger LOGGER = LoggerFactory.getLogger("evenframe");
+	static final Logger LOGGER = LoggerFactory.getLogger("evenframe");
 	// Vanilla treats this value and up as unlimited.
 	private static final int VANILLA_UNLIMITED = 260;
+	private static final int DEFAULT_CAP = 120;
 	// Lets the chat screen close before recording starts.
 	private static final long START_DELAY_NS = 2_000_000_000L;
 
-	// Alternating short runs, so slow drift in temperature or scene hits both caps alike.
 	private static final int COMPARE_ROUNDS = 3;
 	private static final int COMPARE_SECONDS = 20;
-	private static final long COMPARE_SETTLE_NS = 5_000_000_000L;
-
-	private static final int DEFAULT_CAP = 300;
+	private static final int AUTO_SECONDS = 30;
+	private static final int AUTO_WARMUP_SECONDS = 300;
+	private static final int SETTLE_SECONDS = 5;
 
 	private static int cap = DEFAULT_CAP;
 	private static FrameRecorder recorder;
-	private static final Queue<Integer> compareCaps = new ArrayDeque<>();
-	private static boolean comparing;
-	private static int capBeforeCompare;
+	private static final Queue<Step> plan = new ArrayDeque<>();
+	private static int planSeconds;
+	private static boolean quitAfterPlan;
+	// What to go back to after a plan, null when none is running.
+	private static Step before;
 
 	@Override
 	public void onInitializeClient() {
@@ -53,53 +57,78 @@ public class EvenFrame implements ClientModInitializer {
 								.then(argument("b", IntegerArgumentType.integer(0, 1000))
 										.executes(c -> startCompare(IntegerArgumentType.getInteger(c, "a"),
 												IntegerArgumentType.getInteger(c, "b"))))))
+				.then(literal("auto").executes(c -> startAuto()))
 				.then(literal("cap")
 						.then(argument("fps", IntegerArgumentType.integer(0, 1000))
 								.executes(c -> setCap(IntegerArgumentType.getInteger(c, "fps")))))));
 	}
 
 	private static int startBench(int seconds) {
-		stopCompare();
+		stopPlan();
 		recorder = new FrameRecorder(System.nanoTime() + START_DELAY_NS, seconds);
 		say("recording " + seconds + " s, starts in 2 s");
 		return 1;
 	}
 
 	private static int startCompare(int a, int b) {
-		stopCompare();
-		capBeforeCompare = cap;
-		comparing = true;
-		for (int i = 0; i < COMPARE_ROUNDS; i++) {
-			compareCaps.add(a);
-			compareCaps.add(b);
-		}
+		boolean culling = Culling.isEnabled();
+		startPlan(List.of(new Step(a, culling), new Step(b, culling)), COMPARE_SECONDS, SETTLE_SECONDS);
 		say("comparing cap " + a + " and " + b + ", takes 150 s, stay in place");
-		nextCompareRun();
 		return 1;
 	}
 
-	private static void nextCompareRun() {
-		Integer next = compareCaps.poll();
-		if (next == null) {
-			stopCompare();
-			say("comparison done, cap is back to " + cap);
-			return;
+	private static int startAuto() {
+		List<Step> variants = new ArrayList<>();
+		for (int variantCap : new int[] {0, DEFAULT_CAP}) {
+			variants.add(new Step(variantCap, true));
+			if (Culling.isAvailable()) {
+				variants.add(new Step(variantCap, false));
+			}
 		}
-		cap = next;
-		recorder = new FrameRecorder(System.nanoTime() + COMPARE_SETTLE_NS, COMPARE_SECONDS);
+		startPlan(variants, AUTO_SECONDS, AUTO_WARMUP_SECONDS);
+		quitAfterPlan = true;
+		int minutes = (AUTO_WARMUP_SECONDS + plan.size() * (AUTO_SECONDS + SETTLE_SECONDS)) / 60 + 1;
+		say("auto started, the game closes in about " + minutes + " min. /evenframe cap " + before.cap() + " cancels");
+		return 1;
 	}
 
-	private static void stopCompare() {
-		if (comparing) {
-			comparing = false;
-			compareCaps.clear();
+	private static void startPlan(List<Step> variants, int seconds, int delaySeconds) {
+		stopPlan();
+		before = new Step(cap, Culling.isEnabled());
+		planSeconds = seconds;
+		plan.addAll(Step.rounds(variants, COMPARE_ROUNDS));
+		nextStep(delaySeconds);
+	}
+
+	private static void nextStep(int delaySeconds) {
+		Step next = plan.poll();
+		if (next == null) {
+			boolean quit = quitAfterPlan;
+			stopPlan();
+			say("plan done, cap is back to " + cap);
+			if (quit) {
+				Minecraft.getInstance().stop();
+			}
+			return;
+		}
+		cap = next.cap();
+		Culling.setEnabled(next.culling());
+		recorder = new FrameRecorder(System.nanoTime() + delaySeconds * 1_000_000_000L, planSeconds);
+	}
+
+	private static void stopPlan() {
+		if (before != null) {
+			cap = before.cap();
+			Culling.setEnabled(before.culling());
+			before = null;
+			plan.clear();
 			recorder = null;
-			cap = capBeforeCompare;
+			quitAfterPlan = false;
 		}
 	}
 
 	private static int setCap(int fps) {
-		stopCompare();
+		stopPlan();
 		cap = fps;
 		say(fps == 0 ? "cap off" : "cap " + fps + " fps (needs Max Framerate: Unlimited)");
 		return 1;
@@ -112,13 +141,13 @@ public class EvenFrame implements ClientModInitializer {
 		if (Minecraft.getInstance().level == null) {
 			LOGGER.warn("Left the world, benchmark cancelled");
 			recorder = null;
-			stopCompare();
+			stopPlan();
 		} else if (!recorder.beginFrame(System.nanoTime())) {
 			FrameRecorder done = recorder;
 			recorder = null;
 			report(done);
-			if (comparing) {
-				nextCompareRun();
+			if (before != null) {
+				nextStep(SETTLE_SECONDS);
 			}
 		} else {
 			// Standing still for a minute would trip the vanilla AFK limit and ruin the numbers.
@@ -150,20 +179,21 @@ public class EvenFrame implements ClientModInitializer {
 		int vanillaLimit = mc.options.framerateLimit().get();
 		int target = vanillaLimit < VANILLA_UNLIMITED ? vanillaLimit : cap > 0 ? cap : DEFAULT_CAP;
 		FrameStats s = done.stats(target);
-		say(String.format(Locale.ROOT, "cap %d: %.0f fps, 1%% low %.0f, 0.1%% low %.0f, on time for %d %.1f%%, worst %.1f ms",
-				cap, s.avgFps(), s.low1Fps(), s.low01Fps(), target, s.onTimePercent(), s.maxMs()));
+		say(String.format(Locale.ROOT, "cap %d%s: %.0f fps, 1%% low %.0f, 0.1%% low %.0f, on time for %d %.1f%%, worst %.1f ms",
+				cap, Culling.isAvailable() && !Culling.isEnabled() ? " culling off" : "",
+				s.avgFps(), s.low1Fps(), s.low01Fps(), target, s.onTimePercent(), s.maxMs()));
 		if (done.isFull()) {
 			say("buffer full, stopped early");
 		}
-		if (!comparing) {
+		if (before == null) {
 			say("plain frame ms: " + phases(done.phaseAverages(false)));
 			say("tick frame ms: " + phases(done.phaseAverages(true)));
 			say("threads: " + done.threads());
 		}
 
-		String header = String.format(Locale.ROOT, "%dx%d vsync=%s vanillaLimit=%d cap=%d renderDistance=%d entities=%d",
+		String header = String.format(Locale.ROOT, "%dx%d vsync=%s vanillaLimit=%d cap=%d renderDistance=%d entities=%d culling=%s",
 				mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.options.enableVsync().get(), vanillaLimit, cap,
-				mc.options.renderDistance().get(), mc.level.getEntityCount());
+				mc.options.renderDistance().get(), mc.level.getEntityCount(), Culling.isEnabled());
 		String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".csv";
 		Path file = FabricLoader.getInstance().getGameDir().resolve("evenframe").resolve(name);
 		try {
