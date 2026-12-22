@@ -49,8 +49,10 @@ public class EvenFrame implements ClientModInitializer {
 						.then(argument("seconds", IntegerArgumentType.integer(5, 300))
 								.executes(c -> startBench(IntegerArgumentType.getInteger(c, "seconds")))))
 				.then(literal("compare")
-						.then(argument("fps", IntegerArgumentType.integer(0, 1000))
-								.executes(c -> startCompare(IntegerArgumentType.getInteger(c, "fps")))))
+						.then(argument("a", IntegerArgumentType.integer(0, 1000))
+								.then(argument("b", IntegerArgumentType.integer(0, 1000))
+										.executes(c -> startCompare(IntegerArgumentType.getInteger(c, "a"),
+												IntegerArgumentType.getInteger(c, "b"))))))
 				.then(literal("cap")
 						.then(argument("fps", IntegerArgumentType.integer(0, 1000))
 								.executes(c -> setCap(IntegerArgumentType.getInteger(c, "fps")))))));
@@ -63,15 +65,15 @@ public class EvenFrame implements ClientModInitializer {
 		return 1;
 	}
 
-	private static int startCompare(int fps) {
+	private static int startCompare(int a, int b) {
 		stopCompare();
 		capBeforeCompare = cap;
 		comparing = true;
 		for (int i = 0; i < COMPARE_ROUNDS; i++) {
-			compareCaps.add(cap);
-			compareCaps.add(fps);
+			compareCaps.add(a);
+			compareCaps.add(b);
 		}
-		say("comparing cap " + cap + " and " + fps + ", takes 150 s, stay in place");
+		say("comparing cap " + a + " and " + b + ", takes 150 s, stay in place");
 		nextCompareRun();
 		return 1;
 	}
